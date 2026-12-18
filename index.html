@@ -1226,6 +1226,11 @@ function botFor(p, model, floor, day){
   const cpm = p && model ? Math.min(200, Math.max(3, Math.round(p * (day ? ROBOT_DAY.ratio : PACE_RATIO[model])))) : 0;
   return cpm > floor ? { cpm, paced:true, day } : { cpm:floor, paced:false, day:day && !!p };
 }
+// Точність (% правильних натискань) — середня так само, як швидкість; для огляду класу вчителя. Спільна: Account.shared(ACCURACY_NAME)
+function updateAccuracy(acc){
+  const a = profile.accuracy ||= {};
+  a.all = a.all ? Math.round((a.all + (acc - a.all) * 0.25) * 10) / 10 : acc;
+}
 function updatePace(lang, level, speed){
   const pace = profile.pace ||= {};
   for(const k of [paceKey(lang, level), 'all']){
@@ -1393,13 +1398,15 @@ try{ const s = JSON.parse(localStorage.getItem(STORE_KEY)); if(s && s.players) s
 // Швидкість друку (pace) — спільна з іншими перегонами: Account.shared(PACE_NAME)
 const ACC = window.Account;
 const PACE_NAME = BOOST ? 'pace-boost' : 'pace';
+const ACCURACY_NAME = BOOST ? 'accuracy-boost' : 'accuracy';
 const legacy = store;
 function saveStore(){
   if(!player) return;
   if(ACC){
-    const { pace, ...rest } = profile;
+    const { pace, accuracy, ...rest } = profile;
     ACC.save(STORE_KEY, rest);
     if(pace) ACC.setShared(PACE_NAME, pace);
+    if(accuracy) ACC.setShared(ACCURACY_NAME, accuracy);
     return;
   }
   try{ localStorage.setItem(STORE_KEY, JSON.stringify(store)); }catch(e){}
@@ -1419,6 +1426,7 @@ function loadPlayer(name){
   profile.runs ||= {};
   profile.stickers ||= {};
   if(ACC){ const sp = ACC.shared(PACE_NAME); if(Object.keys(sp).length) profile.pace = sp; }
+  if(ACC){ const sa = ACC.shared(ACCURACY_NAME); if(Object.keys(sa).length) profile.accuracy = sa; }
   if(!profile.pace) importPace(name);
   selComp = compById(profile.joined) ? profile.joined : null;
   saveStore();
@@ -2444,7 +2452,7 @@ function finish(){
   if(!race.drill){   // швидкість по днях — для графіка в профілі: [сума швидкостей, запливів, найкраща]
     const h = (profile.hist ||= {})[today()] ||= [0, 0, 0];
     h[0] += speed; h[1]++; h[2] = Math.max(h[2], speed);
-    if(typed >= PACE_EMA.minChars) updatePace(race.lang, race.level, speed);   // під цю швидкість підлаштується робот
+    if(typed >= PACE_EMA.minChars){ updatePace(race.lang, race.level, speed); updateAccuracy(acc); }   // під цю швидкість підлаштується робот
   }
   if(won) profile.wins++;
   const proNow = !BOOST && !profile.pro && won && speed >= PRO_CPM && acc >= 90;   // результат, незвичний для 2–3 класу
@@ -2732,7 +2740,10 @@ function enterAccount(){
 ACC?.on('update', key=>{
   if(!player) return;
   if(key === STORE_KEY) Object.assign(profile, ACC.get(STORE_KEY));
-  else if(key === 'shared'){ const sp = ACC.shared(PACE_NAME); if(Object.keys(sp).length) profile.pace = sp; }
+  else if(key === 'shared'){
+    const sp = ACC.shared(PACE_NAME); if(Object.keys(sp).length) profile.pace = sp;
+    const sa = ACC.shared(ACCURACY_NAME); if(Object.keys(sa).length) profile.accuracy = sa;
+  }
   else return;
   profile.settings = settings = { ...DEFAULT_SETTINGS, ...profile.settings };
   renderHUD();
